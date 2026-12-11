@@ -33,6 +33,9 @@
     <td width="50%"><img src=".github/resource/webui-overview.webp" alt="biliup WebUI 概览：系统状态、直播录制与最近事件" /></td>
     <td width="50%"><img src=".github/resource/webui-editor.webp" alt="biliup 剪辑台：素材、画面预览、字幕、多轨时间轴和助手" /></td>
   </tr>
+  <tr>
+    <td colspan="2"><img src=".github/resource/webui-library-dark.webp" alt="媒体库深色模式" width="100%" /></td>
+  </tr>
 </table>
 
 ## 📺 支持平台
@@ -78,8 +81,17 @@
 ## 🚀 快速开始
 
 ### Windows
-- 下载 Release 中的桌面版安装包 [biliup_*_x64-setup.exe](https://github.com/biliup/biliup/releases/latest)，内置 FFmpeg
-- 或用 Release 中的二进制 `biliupR-*-x86_64-windows.zip`，或下方 npm 方式
+- **桌面版**：从 [GitHub Releases](https://github.com/biliup/biliup/releases/latest) 下载 `biliup_*_x64-setup.exe`，双击安装即可。默认按当前用户安装，无需管理员权限，也不用另装 Python 或 FFmpeg。批量部署可用 `.msi`。
+- **命令行版**：下载 `biliupR-*-x86_64-windows.zip`，或使用下方的 npm 方式。
+
+<details>
+<summary>安装提示与内置 FFmpeg 说明</summary>
+
+若安装在系统盘，首次启动会询问数据和录像的存放位置。安装包暂未签名；如果浏览器或 SmartScreen 提示风险，请先核对下载来源是否为上面的官方 Release。确认来源后，可在 Edge 下载列表选择「保留」，或在 SmartScreen 的「更多信息」中选择「仍要运行」。
+
+安装目录下的 `ffmpeg/README.txt` 列出了所用 FFmpeg 版本、对应源码和 BtbN 构建脚本的固定链接；许可文本见同目录的 `LICENSE.txt`。
+
+</details>
 
 ### Linux 或 macOS
 1. 安装：下载 Release 中对应平台的 [biliupR](https://github.com/biliup/biliup/releases/latest) 二进制，解压后把 `biliup` 放进 PATH；或用下方 npm 方式
@@ -152,11 +164,15 @@ docker compose up -d
 
 ## 🖧 多机录制 Fleet
 
-`biliup server` 默认开启控制面。没有其他节点加入时，已有直播间、投稿模板与配置仍按单机方式使用，不会自动迁移或接管；其他节点加入后，任务平台显示多机分派、配置与告警功能，各节点仍各自录制、投稿。
+只用一台机器时，照常在「直播管理」里录制。启用本机节点或生成加入票据不会切换模式。其他节点加入后，改在控制面「任务平台 → 房间」统一管理；节点离线不会退回单机。移除最后一个远端节点，且没有待管理或待同步的房间后，才恢复单机入口。Fleet 模式下重启不会再次从 `--config` 导入直播间。
+
+- **已有录制**：正在录制的节点可以直接认领自己的房间，不中断连接。不能直接认领时，等录制空闲再移交。历史文件不搬动，暂停状态与投稿模板保留；同地址已有 Fleet 房间时沿用它的配置。
+- **节点权限**：添加节点时授权同步房间和自定义设置，不用逐间确认。允许节点执行脚本是单独的选项，默认关闭（命令行 `--allow-hooks`，Docker `BILIUP_JOIN_ALLOW_HOOKS=1`）。旧票据不自动扩大权限；需要同步自定义设置时，在对应节点卡片授权一次即可。
+- **尚未同步的房间**：任务平台也会显示它所在的节点。节点离线时显示上次上报的状态，暂停请求等重连后执行；也可直接在该节点的任务平台暂停。
 
 1. **控制面**：直接运行 `biliup server`，原来的 `--controller` 参数仍可使用。需要接入其他节点时，开放节点能连到的 **TCP 端口，默认 19160**（`--relay-listen` 可改）；默认端口被占用时自动选择空闲端口，加入票据包含实际端口。显式指定 `--controller` 或 relay 参数时，监听失败会报错。网卡上没有公网地址时用 `--relay-url` 声明外部地址。UDP 非必需。
-2. **节点**：在控制面「任务平台 › 节点管理」→「添加节点」生成票据，节点机执行 `biliup node join <票据>` 后重启 `biliup server`；Docker 用环境变量 `BILIUP_JOIN_TICKET`。已有节点身份或加入票据时优先作为节点运行。票据带控制面的 relay 地址，节点只需出站连接，加密内建，无需证书。
-3. **分派**：「任务平台 › 节点管理 › 房间」手动指定或按负载自动选；改派时等原节点释放再接手（「强制迁移」除外）。已支持节点标签、统一下发配置（Cookie、密码留在节点本地）、告警（离线 / 磁盘 / 投稿失败），也可将控制面「本机」启用为录制节点。
+2. **节点**：在控制面「任务平台 → 节点 → 添加节点」生成票据，节点机执行 `biliup node join <票据>` 后重启 `biliup server`；Docker 用环境变量 `BILIUP_JOIN_TICKET`。已有节点身份或加入票据时优先作为节点运行。票据带控制面的 relay 地址，节点只需出站连接，加密内建，无需证书。
+3. **分派**：「任务平台 → 房间」默认由有余量的节点自动领取并检测开播；固定到指定节点的房间不参与自动迁移。改派时等正在监控的节点释放后再接手（「强制迁移」除外）。已支持节点标签、统一下发配置（Cookie、密码留在节点本地）、告警（离线 / 磁盘 / 投稿失败），也可将控制面「本机」启用为录制节点。
 4. **备份**：控制面的 `data/fleet.sqlite3` **含控制面私钥，务必备份**，丢失需全部节点重新加入。节点凭据在 `data/node.json`（0600）；已加入的节点不能用 `--config` 启动，回到单机先 `biliup node leave`。
 
 ## 🤖 自动切片
@@ -191,8 +207,8 @@ user_cookie = "cookies.json"
 
 行为说明：
 
-- 录制期间每 P 会同时写入系统临时目录（`$TMPDIR/biliup-sync/worker-<id>/`）作为兜底；预传完整且校验一致时直接 complete，否则（直播提前结束、上传落后）按实际长度从临时文件重传。投稿确认后临时文件删除，设置了 `sync_save_dir` 的副本保留并交给 `postprocessor`。
-- 停止/暂停/编辑主播只会结束当前分段，已录内容仍会上传并投稿；上传或投稿失败时保留有内容的分段文件并在日志中打印路径，可手动补传。
+- `sync_save_dir` 留空时，视频从 FFmpeg 直接进入有界上传队列，不写录像或临时视频。上传慢时等网络，不把整 P 缓存在内存中。下播、暂停时仍发送已读到的尾块；上传彻底失败则没有本地文件可补传。数据库、日志，以及单独启用的弹幕 XML 不属于视频数据。
+- 要保留可补传的副本，请设置 `sync_save_dir`。这时上传落后或直播提前结束可以按文件实际长度重传；成功后默认保留副本，显式设置的 `postprocessor`（例如 `rm`）仍会执行。
 - B 站直链约 1 小时过期。分段结束后拉不到数据时会立刻交回监控循环重新解析直链，并在同一稿件上继续追加分 P。
 - 排查问题时留意 `ERROR ... 下载流程出错` 日志：会带上具体原因（cookies 文件路径、preupload 拒绝等），而不是静默退回落盘录制。
 
@@ -220,21 +236,22 @@ Upload video to bilibili.
 Usage: biliup [OPTIONS] <COMMAND>
 
 Commands:
-  login     登录B站并保存登录信息
-  renew     手动验证并刷新登录信息
-  upload    上传视频
-  append    是否要对某稿件追加视频
-  show      打印视频详情
-  comments  查看视频评论
-  reply     回复视频评论，默认只打印将要回复的内容
-  dump-flv  输出flv元数据
-  download  下载视频
-  server    启动web服务，默认端口19159
-  season    管理自己的合集：列合集、查小节、加入 / 移出稿件、排序
-  user      管理 Web 界面的登录用户（在 biliup 服务的工作目录下执行，直接读写 data/data.sqlite3）
-  node      把这台机器加入 Fleet 控制面或退出（在 biliup 服务的工作目录下执行，读写 data/node.json）
-  list      列出所有已上传的视频
-  help      Print this message or the help of the given subcommand(s)
+  login       登录B站并保存登录信息
+  renew       手动验证并刷新登录信息
+  upload      上传视频
+  append      是否要对某稿件追加视频
+  show        打印视频详情
+  edit        编辑已有稿件，只修改显式指定的字段
+  comments    查看视频评论
+  reply       回复视频评论，默认只打印将要回复的内容
+  dump-flv    输出flv元数据
+  download    下载视频
+  server      启动web服务，默认端口19159
+  season      管理自己的合集：列合集、查小节、加入 / 移出稿件、排序
+  user        管理 Web 界面的登录用户（在 biliup 服务的工作目录下执行，直接读写 data/data.sqlite3）
+  node        把这台机器加入 Fleet 控制面或退出（在 biliup 服务的工作目录下执行，读写 data/node.json）
+  list        列出所有已上传的视频
+  help        Print this message or the help of the given subcommand(s)
 
 Options:
   -p, --proxy <PROXY>              配置代理
@@ -243,6 +260,19 @@ Options:
   -h, --help                       Print help
   -V, --version                    Print version
 ```
+
+**编辑已有稿件**（AV / BV 号均可）：
+
+```shell
+biliup edit av123 --title "新的标题" --desc "新的简介" --tag "直播,回放"
+biliup edit av123 --cover "cover.jpg" --tid 171
+biliup edit av123 --desc ""                     # 显式清空简介
+biliup edit av123 --to-end --title "压轴回放"   # 同时改标题并排到定时队尾
+biliup edit av123 --dtime 1893456000             # 改到指定的 Unix 秒级时间戳
+```
+
+只更新传入的字段；不传 `--desc` 会保留原简介和 @ 提及，传入则替换为纯文本。已有分 P 不会重排或重新上传，追加分 P 仍用 `append`。普通资料编辑不要求稿件已定时；只有 `--dtime` 和 `--to-end` 要求稿件已定时且尚未发布。两者互斥，新发布时间须晚于当前时间 4 小时；`--to-end` 以**其他**定时稿件中最晚的时间加一天，无其他稿件时请用 `--dtime`。编辑可能触发重新审核。更多字段见 `biliup edit --help`。
+
 启动录制服务
 ```shell
 启动web服务，默认端口19159

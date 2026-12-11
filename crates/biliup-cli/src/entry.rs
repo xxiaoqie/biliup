@@ -20,7 +20,7 @@ use crate::downloader::{download, generate_json};
 use crate::server::errors::{AppError, AppResult};
 use crate::server::fleet::FleetOptions;
 use crate::uploader::{
-    append, comments, list, login, renew, reply, show, upload_by_command, upload_by_config,
+    append, comments, edit, list, login, renew, reply, show, upload_by_command, upload_by_config,
 };
 
 pub const DEFAULT_LOG_FILTER: &str = "tower_http=debug,info";
@@ -151,6 +151,7 @@ pub async fn dispatch(cli: Cli, log_handle: LogHandle) -> AppResult<()> {
             config: None,
             line,
             limit,
+            chunk_size,
             studio,
             submit,
         } => {
@@ -161,6 +162,7 @@ pub async fn dispatch(cli: Cli, log_handle: LogHandle) -> AppResult<()> {
                 video_path,
                 line,
                 limit,
+                chunk_size,
                 submit.unwrap_or(SubmitOption::App),
                 proxy,
             )
@@ -169,14 +171,16 @@ pub async fn dispatch(cli: Cli, log_handle: LogHandle) -> AppResult<()> {
         Commands::Upload {
             video_path: _,
             config: Some(config),
+            chunk_size,
             submit,
             ..
-        } => upload_by_config(expand_path(config), user_cookie, submit, proxy).await?,
+        } => upload_by_config(expand_path(config), user_cookie, chunk_size, submit, proxy).await?,
         Commands::Append {
             video_path,
             vid,
             line,
             limit,
+            chunk_size,
             studio: _,
             submit,
         } => {
@@ -187,12 +191,18 @@ pub async fn dispatch(cli: Cli, log_handle: LogHandle) -> AppResult<()> {
                 video_path,
                 line,
                 limit,
+                chunk_size,
                 submit.unwrap_or(SubmitOption::App),
                 proxy,
             )
             .await?
         }
         Commands::Show { vid } => show(user_cookie, vid, proxy).await?,
+        Commands::Edit {
+            vid,
+            changes,
+            to_end,
+        } => edit(user_cookie, vid, changes, to_end, proxy).await?,
         Commands::Comments { vid, sort, pn, ps } => {
             comments(user_cookie, vid, sort, pn, ps, proxy).await?
         }
